@@ -64,3 +64,7 @@ jobs:
         if: steps.check.outputs.has_py == 'true'
         # 테스트가 아직 하나도 없을 때(종료 코드 5)는 통과로 본다.
         run: uv run --with pytest pytest || [ $? -eq 5 ]
+      - name: docker-compose.yml 문법 검사
+        run: docker compose --env-file .env.example config --quiet
+      - name: 도커 이미지 빌드 (올리지는 않음)
+        run: docker build --tag backend:ci .
