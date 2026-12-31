@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  attribution-guard:
+    name: AI 표시 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: 커밋과 PR에 AI 도구 표시가 없는지 확인
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          PATTERN='^co-authored-by:.*(claude|anthropic)|generated with.*claude|noreply@anthropic\.com|^claude-session:'
+          if [ "$EVENT" = "pull_request" ]; then
+            TEXT="$(git log --format=%B "origin/$BASE_REF..$HEAD_SHA")"
+            TEXT="$TEXT"$'\n'"$PR_TITLE"$'\n'"$PR_BODY"
+          else
+            TEXT="$(git log -1 --format=%B "$HEAD_SHA")"
+          fi
+          if printf '%s\n' "$TEXT" | grep -inE "$PATTERN"; then
+            echo "::error::커밋 메시지나 PR 본문에 AI 도구 표시가 있습니다. 지운 뒤 다시 올려 주세요."
+            exit 1
+          fi
+          echo "AI 도구 표시 없음"
+
+  build:
+    name: 검사 · 테스트
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Python 프로젝트가 있는지 확인
+        id: check
+        run: |
+          if [ -f pyproject.toml ]; then echo "has_py=true" >> "$GITHUB_OUTPUT"; else echo "pyproject.toml이 아직 없어서 건너뜀"; fi
+      - uses: astral-sh/setup-uv@v7
+        if: steps.check.outputs.has_py == 'true'
+        with:
+          python-version: "3.13"
+      - name: 의존성 설치
+        if: steps.check.outputs.has_py == 'true'
+        run: uv sync --locked
+      - name: ruff (규칙 검사)
+        if: steps.check.outputs.has_py == 'true'
+        run: uvx ruff check .
+      - name: ruff (형식 검사)
+        if: steps.check.outputs.has_py == 'true'
+        run: uvx ruff format --check .
+      - name: pytest
+        if: steps.check.outputs.has_py == 'true'
+        # 테스트가 아직 하나도 없을 때(종료 코드 5)는 통과로 본다.
+        run: uv run --with pytest pytest || [ $? -eq 5 ]
