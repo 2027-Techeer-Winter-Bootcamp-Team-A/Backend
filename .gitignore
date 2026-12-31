@@ -1,0 +1,22 @@
+# 파이썬
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# 비밀 값. 예시 파일(.env.example)만 올린다.
+.env
+.env.*
+!.env.example
+
+# 개인 설정
+.claude/settings.local.json
+.idea/
+.vscode/
+.DS_Store
